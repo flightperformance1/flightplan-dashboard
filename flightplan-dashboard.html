@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlightPlan Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+    background: #ffffff;
+    color: #1a1a1a;
+    padding: 32px;
+    min-height: 100vh;
+  }
+
+  .fp-wrap { max-width: 900px; margin: 0 auto; }
+
+  /* Header */
+  .fp-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 0.5px solid #e5e5e5;
+  }
+  .fp-logo { font-size: 10px; font-weight: 600; color: #999; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 8px; }
+  .fp-brand { font-size: 15px; font-weight: 600; color: #1a1a1a; }
+  .fp-period { font-size: 11px; color: #999; margin-top: 3px; }
+  .fp-prepared { text-align: right; }
+  .fp-prepared-label { font-size: 10px; color: #999; margin-bottom: 3px; }
+  .fp-prepared-by { font-size: 12px; font-weight: 600; color: #1a1a1a; }
+  .fp-redact { display: inline-block; background: #e0e0e0; border-radius: 3px; height: 11px; width: 90px; vertical-align: middle; }
+
+  /* Phase bar */
+  .fp-phase-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    border: 0.5px solid #e5e5e5;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+  .fp-phase {
+    padding: 12px 16px;
+    border-right: 0.5px solid #e5e5e5;
+  }
+  .fp-phase:last-child { border-right: none; }
+  .fp-phase.active { background: #f7f7f7; }
+  .fp-phase-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #999;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .active-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #1D9E75;
+    flex-shrink: 0;
+  }
+  .fp-phase-name { font-size: 13px; font-weight: 600; color: #1a1a1a; }
+  .fp-phase-dates { font-size: 11px; color: #999; margin-top: 3px; }
+
+  /* Metrics */
+  .fp-metrics {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .fp-metric {
+    background: #f7f7f7;
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .fp-metric-label { font-size: 10px; color: #999; margin-bottom: 6px; line-height: 1.3; }
+  .fp-metric-val { font-size: 20px; font-weight: 600; color: #1a1a1a; line-height: 1; }
+  .fp-metric-delta { font-size: 10px; margin-top: 5px; }
+  .delta-pos { color: #1D9E75; }
+  .delta-neu { color: #999; }
+
+  /* Grid */
+  .fp-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .fp-card {
+    border: 0.5px solid #e5e5e5;
+    border-radius: 10px;
+    padding: 16px 18px;
+    background: #ffffff;
+  }
+  .fp-card-title {
+    font-size: 10px;
+    font-weight: 600;
+    color: #999;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 14px;
+  }
+
+  /* Priority list */
+  .fp-priority {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 0.5px solid #f0f0f0;
+  }
+  .fp-priority:last-child { border-bottom: none; padding-bottom: 0; }
+  .fp-priority:first-child { padding-top: 0; }
+  .fp-priority-num { font-size: 11px; font-weight: 600; color: #ccc; min-width: 14px; padding-top: 1px; }
+  .fp-priority-text { font-size: 12px; color: #1a1a1a; line-height: 1.5; }
+  .fp-tag {
+    display: inline-block;
+    font-size: 9px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 3px;
+    margin-left: 5px;
+    letter-spacing: 0.04em;
+    vertical-align: middle;
+  }
+  .tag-acq { color: #185FA5; background: #EBF3FC; }
+  .tag-ret { color: #0F6E56; background: #E3F4EE; }
+  .tag-cre { color: #854F0B; background: #FDF0DC; }
+
+  /* KPI tracker */
+  .fp-kpi {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 0;
+    border-bottom: 0.5px solid #f0f0f0;
+  }
+  .fp-kpi:last-child { border-bottom: none; padding-bottom: 0; }
+  .fp-kpi:first-child { padding-top: 0; }
+  .fp-kpi-name { font-size: 12px; color: #555; }
+  .fp-kpi-right { display: flex; align-items: center; gap: 14px; }
+  .fp-kpi-target { font-size: 11px; color: #bbb; }
+  .fp-kpi-val { font-size: 12px; font-weight: 600; color: #1a1a1a; }
+  .fp-kpi-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .dot-green { background: #1D9E75; }
+  .dot-amber { background: #EF9F27; }
+
+  /* Chart card */
+  .fp-chart-card {
+    border: 0.5px solid #e5e5e5;
+    border-radius: 10px;
+    padding: 16px 18px;
+    background: #ffffff;
+    margin-bottom: 20px;
+  }
+  .chart-legend {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: #777;
+  }
+  .legend-line {
+    width: 22px;
+    height: 2.5px;
+    border-radius: 2px;
+  }
+  .legend-line.dashed {
+    background: none;
+    border-top: 2.5px dashed #D85A30;
+  }
+
+  /* Footer */
+  .fp-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 0.5px solid #e5e5e5;
+    padding-top: 14px;
+  }
+  .fp-footer-label { font-size: 10px; color: #bbb; letter-spacing: 0.1em; text-transform: uppercase; }
+  .fp-footer-note { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #999; }
+  .footer-dot { width: 6px; height: 6px; border-radius: 50%; background: #1D9E75; }
+</style>
+</head>
+<body>
+<div class="fp-wrap">
+
+  <div class="fp-header">
+    <div>
+      <div class="fp-logo">FlightPlan™ &nbsp;&middot;&nbsp; Growth Operating System</div>
+      <div class="fp-brand"><span class="fp-redact"></span> &nbsp;&middot;&nbsp; Q2 2026</div>
+      <div class="fp-period">Cycle 3 of 4 &nbsp;&middot;&nbsp; 12-month forecast active</div>
+    </div>
+    <div class="fp-prepared">
+      <div class="fp-prepared-label">Prepared by</div>
+      <div class="fp-prepared-by">Flight Performance</div>
+    </div>
+  </div>
+
+  <div class="fp-phase-bar">
+    <div class="fp-phase">
+      <div class="fp-phase-label">Days 1&ndash;30</div>
+      <div class="fp-phase-name">Diagnose &amp; Architect</div>
+      <div class="fp-phase-dates">Apr 1 &ndash; Apr 30</div>
+    </div>
+    <div class="fp-phase active">
+      <div class="fp-phase-label"><div class="active-dot"></div> Days 31&ndash;60 &nbsp;&middot;&nbsp; Active</div>
+      <div class="fp-phase-name">Activate &amp; Test</div>
+      <div class="fp-phase-dates">May 1 &ndash; May 31</div>
+    </div>
+    <div class="fp-phase">
+      <div class="fp-phase-label">Days 61&ndash;90</div>
+      <div class="fp-phase-name">Scale &amp; Compound</div>
+      <div class="fp-phase-dates">Jun 1 &ndash; Jun 30</div>
+    </div>
+  </div>
+
+  <div class="fp-metrics">
+    <div class="fp-metric">
+      <div class="fp-metric-label">Revenue target</div>
+      <div class="fp-metric-val">$1.2M</div>
+      <div class="fp-metric-delta delta-neu">Q2 forecast</div>
+    </div>
+    <div class="fp-metric">
+      <div class="fp-metric-label">nMER target</div>
+      <div class="fp-metric-val">2.5&times;</div>
+      <div class="fp-metric-delta delta-pos">+0.3&times; vs Q1</div>
+    </div>
+    <div class="fp-metric">
+      <div class="fp-metric-label">MER target</div>
+      <div class="fp-metric-val">3.8&times;</div>
+      <div class="fp-metric-delta delta-pos">+0.5&times; vs Q1</div>
+    </div>
+    <div class="fp-metric">
+      <div class="fp-metric-label">ACoS target</div>
+      <div class="fp-metric-val">22%</div>
+      <div class="fp-metric-delta delta-pos">&ndash;4pp vs Q1</div>
+    </div>
+    <div class="fp-metric">
+      <div class="fp-metric-label">Repeat rate target</div>
+      <div class="fp-metric-val">36%</div>
+      <div class="fp-metric-delta delta-pos">+7pp vs Q1</div>
+    </div>
+  </div>
+
+  <div class="fp-grid">
+    <div class="fp-card">
+      <div class="fp-card-title">30-day priorities</div>
+      <div class="fp-priority">
+        <span class="fp-priority-num">1</span>
+        <span class="fp-priority-text">Scale hero product creative across Meta and TikTok <span class="fp-tag tag-acq">Acquisition</span></span>
+      </div>
+      <div class="fp-priority">
+        <span class="fp-priority-num">2</span>
+        <span class="fp-priority-text">Launch SS/26 drop retention sequence <span class="fp-tag tag-ret">Retention</span></span>
+      </div>
+      <div class="fp-priority">
+        <span class="fp-priority-num">3</span>
+        <span class="fp-priority-text">Google brand query audit and PMax restructure <span class="fp-tag tag-acq">Acquisition</span></span>
+      </div>
+      <div class="fp-priority">
+        <span class="fp-priority-num">4</span>
+        <span class="fp-priority-text">Test 3 new creative concepts against control <span class="fp-tag tag-cre">Creative</span></span>
+      </div>
+    </div>
+
+    <div class="fp-card">
+      <div class="fp-card-title">KPI tracker</div>
+      <div class="fp-kpi">
+        <span class="fp-kpi-name">nMER</span>
+        <div class="fp-kpi-right"><span class="fp-kpi-target">Target 2.5&times;</span><span class="fp-kpi-val">2.4&times;</span><div class="fp-kpi-dot dot-amber"></div></div>
+      </div>
+      <div class="fp-kpi">
+        <span class="fp-kpi-name">MER</span>
+        <div class="fp-kpi-right"><span class="fp-kpi-target">Target 3.8&times;</span><span class="fp-kpi-val">3.9&times;</span><div class="fp-kpi-dot dot-green"></div></div>
+      </div>
+      <div class="fp-kpi">
+        <span class="fp-kpi-name">ACoS</span>
+        <div class="fp-kpi-right"><span class="fp-kpi-target">Target 22%</span><span class="fp-kpi-val">21%</span><div class="fp-kpi-dot dot-green"></div></div>
+      </div>
+      <div class="fp-kpi">
+        <span class="fp-kpi-name">Contribution margin</span>
+        <div class="fp-kpi-right"><span class="fp-kpi-target">Target 44%</span><span class="fp-kpi-val">44%</span><div class="fp-kpi-dot dot-green"></div></div>
+      </div>
+      <div class="fp-kpi">
+        <span class="fp-kpi-name">Repeat purchase rate</span>
+        <div class="fp-kpi-right"><span class="fp-kpi-target">Target 36%</span><span class="fp-kpi-val">33%</span><div class="fp-kpi-dot dot-amber"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="fp-chart-card">
+    <div class="fp-card-title">Spend vs nMER vs MER &nbsp;&middot;&nbsp; 12-month view</div>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-line" style="background:#378ADD;"></div> Ad spend ($k)</div>
+      <div class="legend-item"><div class="legend-line" style="background:#1D9E75;"></div> nMER</div>
+      <div class="legend-item"><div class="legend-line dashed"></div> MER</div>
+    </div>
+    <div style="position:relative; width:100%; height:220px;">
+      <canvas id="spendChart"></canvas>
+    </div>
+  </div>
+
+  <div class="fp-footer">
+    <div class="fp-footer-label">FlightPlan&trade; &nbsp;&middot;&nbsp; Confidential</div>
+    <div class="fp-footer-note"><div class="footer-dot"></div> Months 1&ndash;2 actual &nbsp;&middot;&nbsp; Months 3&ndash;12 forecast</div>
+  </div>
+
+</div>
+
+<script>
+const months = ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
+const spend  = [55, 68, 80, 88, 95, 100, 108, 112, 118, 124, 128, 130];
+const nmer   = [1.9, 2.1, 2.2, 2.3, 2.4, 2.4, 2.5, 2.5, 2.6, 2.7, 2.7, 2.8];
+const mer    = [2.8, 3.1, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 4.0, 4.0, 4.1, 4.2];
+
+new Chart(document.getElementById('spendChart'), {
+  type: 'line',
+  data: {
+    labels: months,
+    datasets: [
+      {
+        label: 'Ad spend ($k)',
+        data: spend,
+        borderColor: '#378ADD',
+        borderWidth: 2,
+        pointBackgroundColor: '#378ADD',
+        pointRadius: spend.map((_, i) => i < 2 ? 4 : 2.5),
+        tension: 0.35,
+        yAxisID: 'ySpend',
+        fill: false
+      },
+      {
+        label: 'nMER',
+        data: nmer,
+        borderColor: '#1D9E75',
+        borderWidth: 2,
+        pointBackgroundColor: '#1D9E75',
+        pointRadius: nmer.map((_, i) => i < 2 ? 4 : 2.5),
+        tension: 0.35,
+        yAxisID: 'yMer',
+        fill: false
+      },
+      {
+        label: 'MER',
+        data: mer,
+        borderColor: '#D85A30',
+        borderDash: [5, 4],
+        borderWidth: 2,
+        pointBackgroundColor: '#D85A30',
+        pointRadius: mer.map((_, i) => i < 2 ? 4 : 2.5),
+        tension: 0.35,
+        yAxisID: 'yMer',
+        fill: false
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#1a1a1a',
+        titleColor: '#fff',
+        bodyColor: '#ccc',
+        padding: 10,
+        cornerRadius: 6,
+        callbacks: {
+          label: ctx => {
+            if (ctx.dataset.yAxisID === 'ySpend') return '  Spend: $' + ctx.parsed.y + 'k';
+            return '  ' + ctx.dataset.label + ': ' + ctx.parsed.y.toFixed(1) + 'x';
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(0,0,0,0.04)' },
+        ticks: { font: { size: 11, family: '-apple-system, BlinkMacSystemFont, Helvetica Neue, Arial, sans-serif' }, color: '#aaa', autoSkip: false }
+      },
+      ySpend: {
+        type: 'linear',
+        position: 'left',
+        min: 0,
+        max: 160,
+        grid: { color: 'rgba(0,0,0,0.04)' },
+        ticks: {
+          font: { size: 10 },
+          color: '#378ADD',
+          callback: v => '$' + v + 'k'
+        },
+        title: { display: true, text: 'Spend', color: '#378ADD', font: { size: 10 } }
+      },
+      yMer: {
+        type: 'linear',
+        position: 'right',
+        min: 1,
+        max: 5,
+        grid: { drawOnChartArea: false },
+        ticks: {
+          font: { size: 10 },
+          color: '#aaa',
+          callback: v => v.toFixed(1) + 'x'
+        },
+        title: { display: true, text: 'MER / nMER', color: '#aaa', font: { size: 10 } }
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>
